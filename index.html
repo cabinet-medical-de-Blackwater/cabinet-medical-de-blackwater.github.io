@@ -1992,13 +1992,22 @@ textarea::placeholder{
   const SUPABASE_URL = "https://yobzbeockivmfsqxwrza.supabase.co";
   const SUPABASE_KEY = "sb_publishable_nhG3N_s80aqkwkaRB05rbQ_6VdrJf3R";
   let dataSessionRejected=false;
+  let dataAccessToken=null;
   const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
     global:{
       async fetch(input,options){
-        const response=await window.fetch(input,options);
-        if(response.status===401 && new URL(response.url || String(input),SUPABASE_URL).pathname.startsWith("/rest/v1/")){
-          dataSessionRejected=true;
+        const url=new URL(typeof input==="string" || input instanceof URL ? input : input.url,SUPABASE_URL);
+        const isDataRequest=url.origin===SUPABASE_URL && url.pathname.startsWith("/rest/v1/");
+        if(isDataRequest && dataAccessToken){
+          const headers=new Headers(options?.headers ?? input.headers);
+          const authorization=headers.get("Authorization");
+          if(!authorization || authorization===`Bearer ${SUPABASE_KEY}`){
+            headers.set("Authorization",`Bearer ${dataAccessToken}`);
+            options={...options,headers};
+          }
         }
+        const response=await window.fetch(input,options);
+        if(isDataRequest && response.status===401)dataSessionRejected=true;
         return response;
       }
     },
@@ -2013,6 +2022,7 @@ textarea::placeholder{
   const SESSION_BACKUP_KEY = "cabinet-blackwater-session-v1";
 
   function rememberSession(session){
+    dataAccessToken=session?.access_token||null;
     try{
       if(session?.access_token && session?.refresh_token){
         localStorage.setItem(SESSION_BACKUP_KEY,JSON.stringify({
@@ -5269,6 +5279,7 @@ $('navigationSave').addEventListener('click',async()=>{
   }
 
   function applySession(session){
+    dataAccessToken=session?.access_token||null;
     const nextUser=session?.user||null;
     const sameApprovedUser=!!(
       nextUser?.id &&
